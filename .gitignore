@@ -1,0 +1,21 @@
+# Python artifacts
+__pycache__/
+*.pyc
+*.egg-info/
+
+# Testing
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Local files
+.DS_Store
+.env
+
+# Local datasets
+/src/micro_jaxformer/data/*/
