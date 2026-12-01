@@ -1,12 +1,11 @@
-from micro_jaxformer.config import ModelConfig, MeshConfig
+from micro_jaxformer.config import ModelConfig
 from micro_jaxformer.model.transformer import Transformer
-from micro_jaxformer.parallelism.sharding import ShardingRules, build_mesh, replicated_sharding
-from micro_jaxformer.train_moe import generate
+from micro_jaxformer.parallelism.sharding import ShardingRules
 
 import jax
 import jax.numpy as jnp
 import jax.tree as jt
-from jax.sharding import Mesh, NamedSharding, PartitionSpec as P
+from jax.sharding import Mesh, NamedSharding
 
 from flax import nnx
 
