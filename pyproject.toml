@@ -1,23 +1,36 @@
-[build-system]
-requires = ["setuptools>=64"]
-build-backend = "setuptools.build_meta"
-
 [project]
 name = "micro-jaxformer"
-version = "0.1.0"
-requires-python = ">=3.11"
+version = "0.0.5"
+description = "Distributed dense and MoE transformers in JAX"
+readme = "README.md"
+requires-python = ">=3.12"
+
 dependencies = [
     "jax",
     "flax",
+    "optax",
+    "numpy",
+    "tiktoken",
 ]
 
 [project.optional-dependencies]
-dev = [
-    "pytest",
+hf = [
+    "transformers",
+    "huggingface-hub",
+    "safetensors",
+    "ml-dtypes",
+    "torch",
 ]
 
-[tool.setuptools.packages.find]
-where = ["src"]
+eval = [
+    "lm-eval",
+]
 
-[tool.pytest.ini_options]
-testpaths = ["tests"]
+data = [
+    "datasets",
+]
+
+dev = [
+    "pytest",
+    "ruff",
+]
