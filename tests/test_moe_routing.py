@@ -9,6 +9,7 @@ from micro_jaxformer.train_moe import train_step, generate
 from micro_jaxformer.eval.intrinsic import loss_fn_with_aux
 from micro_jaxformer.data.loader import Batch
 from micro_jaxformer.eval.intrinsic import compute_moe_telemetry
+from test_utils import build_sharded_state
 
 import jax
 import jax.numpy as jnp
@@ -23,29 +24,6 @@ import pytest
 import tiktoken
 import re
 from dataclasses import dataclass, replace
-
-def _build_sharded_state(
-        model_config: ModelConfig, 
-        optim_config: OptimConfig, 
-        mesh_config: MeshConfig, 
-        data_config: DataConfig = DataConfig(data_dir="tinystories")
-    ):
-    mesh = build_mesh(mesh_config)
-    sharding_rules = ShardingRules(mesh=mesh)
-
-    enc = tiktoken.get_encoding(data_config.tokenizer_name)
-    vocab_size = enc.max_token_value + 1
-
-    def _init_model_and_optimizer():
-        rngs = nnx.Rngs(0)
-        model = Transformer(model_config, rngs=rngs, sharding_rules=sharding_rules)
-        optimizer = build_optimizer(model, optim_config, max_steps=1000)
-
-        return model, optimizer
-
-    sharded_model, sharded_optimizer = init_sharded(_init_model_and_optimizer, mesh)
-
-    return sharded_model, sharded_optimizer, mesh
 
 def test_smoke():
     # all unit tests in file assume that device count is 16, to test 4D parallelism
@@ -431,8 +409,8 @@ class TestMoE:
         mesh_cfg_1 = MeshConfig(dp=1, fsdp=1, tp=1)
         mesh_cfg_tp = MeshConfig(dp=2, fsdp=2, tp=2, ep=2)
 
-        model_1, optimizer_1, mesh_1 =_build_sharded_state(model_config, optim_config, mesh_cfg_1)
-        model_tp, optimizer_tp, mesh_tp = _build_sharded_state(model_config, optim_config, mesh_cfg_tp)
+        model_1, optimizer_1, mesh_1 = build_sharded_state(model_config, optim_config, mesh_cfg_1)
+        model_tp, optimizer_tp, mesh_tp = build_sharded_state(model_config, optim_config, mesh_cfg_tp)
 
         assert model_tp.blk_layers[3].mlp.w_up[...].sharding.is_equivalent_to(NamedSharding(mesh_tp, P("ep", "fsdp", "tp")), ndim=3)
         assert model_tp.blk_layers[3].mlp.w_up[...].addressable_data(0).shape == (8 // 2, 256 // 2, 768 // 2)
@@ -514,8 +492,8 @@ class TestMoE:
         mesh_cfg_1 = MeshConfig(dp=2, fsdp=2, tp=2, ep=2)
         mesh_cfg_tp = MeshConfig(dp=2, fsdp=2, tp=2, ep=2)
 
-        model_1, optimizer_1, mesh_1 =_build_sharded_state(model_config, optim_config, mesh_cfg_1)
-        model_tp, optimizer_tp, mesh_tp = _build_sharded_state(replace(model_config, dispatch_mode="dropless"), optim_config, mesh_cfg_tp)
+        model_1, optimizer_1, mesh_1 = build_sharded_state(model_config, optim_config, mesh_cfg_1)
+        model_tp, optimizer_tp, mesh_tp = build_sharded_state(replace(model_config, dispatch_mode="dropless"), optim_config, mesh_cfg_tp)
 
         pure_weights = nnx.state(model_tp, nnx.Param).to_pure_dict()
         nnx.update(model_1, pure_weights)
@@ -577,7 +555,7 @@ class TestMoE:
             decay_steps=200,
             schedule="wsd"
         )
-        model, optimizer, mesh =_build_sharded_state(model_config, optim_config, mesh_config)
+        model, optimizer, mesh = build_sharded_state(model_config, optim_config, mesh_config)
 
         prompt = jnp.array([[1, 2, 3, 4]], dtype=jnp.int32)
         prompt = jax.device_put(prompt, replicated_sharding(mesh))

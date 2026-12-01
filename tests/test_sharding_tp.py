@@ -4,6 +4,7 @@ from micro_jaxformer.model.transformer import Transformer
 from micro_jaxformer.optim.factory import build_optimizer
 from micro_jaxformer.train import loss_fn, train_step
 from micro_jaxformer.data.loader import Batch
+from test_utils import build_sharded_state
 
 import jax
 import jax.numpy as jnp
@@ -17,29 +18,6 @@ import pytest
 import re
 import tiktoken
 
-
-def _build_sharded_state(
-        model_config: ModelConfig, 
-        optim_config: OptimConfig, 
-        mesh_config: MeshConfig, 
-        data_config: DataConfig = DataConfig(data_dir="tinystories")
-    ):
-    mesh = build_mesh(mesh_config)
-    sharding_rules = ShardingRules(mesh=mesh)
-
-    enc = tiktoken.get_encoding(data_config.tokenizer_name)
-    vocab_size = enc.max_token_value + 1
-
-    def _init_model_and_optimizer():
-        rngs = nnx.Rngs(0)
-        model = Transformer(model_config, rngs=rngs, sharding_rules=sharding_rules)
-        optimizer = build_optimizer(model, optim_config, max_steps=1000)
-
-        return model, optimizer
-
-    sharded_model, sharded_optimizer = init_sharded(_init_model_and_optimizer, mesh)
-
-    return sharded_model, sharded_optimizer, mesh
 
 def test_smoke():
     # all unit tests in file assume that device count is 16
@@ -94,7 +72,7 @@ class TestTPModelInit:
             schedule="wsd"
         )
 
-        sharded_model, sharded_optimizer, mesh =_build_sharded_state(model_config, optim_config, mesh_config)
+        sharded_model, sharded_optimizer, mesh = build_sharded_state(model_config, optim_config, mesh_config)
 
         assert sharded_model.tok_emb.embedding[...].sharding.is_equivalent_to(NamedSharding(mesh, P("tp", "fsdp")), ndim=2)
         assert sharded_model.blk_layers[0].attn.wq.kernel[...].sharding.is_equivalent_to(NamedSharding(mesh, P("fsdp", "tp")), ndim=2)
@@ -144,8 +122,8 @@ class TestTPParity:
         mesh_cfg_1 = MeshConfig(dp=1, fsdp=1, tp=1)
         mesh_cfg_tp = MeshConfig(dp=2, fsdp=2, tp=2)
 
-        model_1, optimizer_1, mesh_1 =_build_sharded_state(model_config, optim_config, mesh_cfg_1)
-        model_tp, optimizer_tp, mesh_tp =_build_sharded_state(model_config, optim_config, mesh_cfg_tp)
+        model_1, optimizer_1, mesh_1 = build_sharded_state(model_config, optim_config, mesh_cfg_1)
+        model_tp, optimizer_tp, mesh_tp = build_sharded_state(model_config, optim_config, mesh_cfg_tp)
 
         # copy over model_1 weights to model_fsdp
         model_1_leaves = jt.leaves(nnx.state(model_1))
