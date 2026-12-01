@@ -4,7 +4,16 @@ A compact research-oriented transformer implementation exploring composable dist
 
 The long-term goal of this repo is to be a pretrainig codebase for xxxM/xB parameter class of LLMs.
 
-#### Current Status
+### Example Scripts
+
+Evaluating Qwen3 0.6B Base on HellaSwag and ArcEasy: 
+`python src/micro_jaxformer/examples/eval_qwen3.py`
+
+
+| Model | Benchmark | Accuracy | Normalized Accuracy |
+|---|---|---:|---:|
+| Qwen3-0.6B-Base | ARC-Easy | 65.4% | 58.0% |
+| Qwen3-0.6B-Base | HellaSwag | 41.0% | 53.7% |
 
 
 
