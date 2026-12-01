@@ -6,15 +6,19 @@ The long-term goal of this repo is to be a pretrainig codebase for xxxM/xB param
 
 ### Example Scripts
 
+Loading Qwen3 1.7B Base sharded across a v4-8 device: 
+
+`python src/micro_jaxformer/examples/load_qwen3_dense.py`
+
 Evaluating Qwen3 0.6B Base on HellaSwag and ArcEasy: 
-`python src/micro_jaxformer/examples/eval_qwen3.py`
+
+`python src/micro_jaxformer/examples/eval_qwen3_dense.py`
 
 
 | Model | Benchmark | Accuracy | Normalized Accuracy |
 |---|---|---:|---:|
 | Qwen3-0.6B-Base | ARC-Easy | 65.4% | 58.0% |
 | Qwen3-0.6B-Base | HellaSwag | 41.0% | 53.7% |
-
 
 
 ### Installation
