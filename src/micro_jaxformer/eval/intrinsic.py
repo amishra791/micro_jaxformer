@@ -54,12 +54,6 @@ def loss_fn_with_aux(model, batch) -> jax.Array:
     return total_loss, (ce_loss, aux)
 
 
-def loss_fn(model, batch) -> jax.Array:
-    logits = model(batch.tokens, return_aux=False)
-    ce_loss = cross_entropy_loss(logits, batch.targets)
-    return ce_loss
-
-
 @nnx.jit
 def eval_step(model, batch: Batch) -> jax.Array:
     return loss_fn(model, batch)
