@@ -182,7 +182,6 @@ def test_1d_rmsnorm_gets_zero_weight_decay():
     opt.update(model, zero_grads)
     after = nnx.state(model, nnx.Param)
 
-    
 
     def check_param_leaves(path, old: jax.Array, new: jax.Array):
         if old.ndim == 1:

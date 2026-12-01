@@ -43,9 +43,9 @@ def _build_sharded_state(
 
 
 def test_smoke():
-    # all unit tests in file assume that device count is 8
-    # pass in JAX_PLATFORMS=cpu XLA_FLAGS="--xla_force_host_platform_device_count=8"
-    assert jax.device_count() == 8
+    # all unit tests in file assume that device count is 16
+    # pass in JAX_PLATFORMS=cpu XLA_FLAGS="--xla_force_host_platform_device_count=16"
+    assert jax.device_count() == 16
 
 
 class TestFSDPModelInit:

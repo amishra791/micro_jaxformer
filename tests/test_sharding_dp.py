@@ -18,31 +18,10 @@ import pytest
 
 
 def test_smoke():
-    # all unit tests in file assume that device count is 8
-    # pass in JAX_PLATFORMS=cpu XLA_FLAGS="--xla_force_host_platform_device_count=8"
-    assert jax.device_count() == 8
+    # all unit tests in file assume that device count is 16
+    # pass in JAX_PLATFORMS=cpu XLA_FLAGS="--xla_force_host_platform_device_count=16"
+    assert jax.device_count() == 16
 
-@pytest.mark.parametrize("dp", [
-    (0),
-    (-2),
-])
-def test_mesh_config_invalid_dp(dp):
-    expected = f"Invalid dp config: {dp}"
-    with pytest.raises(ValueError, match=re.escape(expected)):
-        _ = MeshConfig(dp=dp)
-
-def test_build_mesh_all_devices():
-    cfg = MeshConfig(dp=-1)
-
-    mesh = build_mesh(cfg)
-    assert mesh.shape == {'dp': jax.device_count()}
-
-def test_build_mesh_dp_greater_than_devices():
-    cfg = MeshConfig(dp=10)
-
-    expected = f"Config dp: 10 can't be greater than the number of devices: 8"
-    with pytest.raises(ValueError, match=re.escape(expected)):
-        _ = build_mesh(cfg)
 
 def test_shard_batch_invalid_dp():
     cfg = MeshConfig(dp=3)

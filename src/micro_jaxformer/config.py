@@ -116,6 +116,6 @@ class MeshConfig:
                     raise ValueError(f"Both {all_devices_axis_name} and {axis_name} can't be -1 (all devices).")
                 else:
                     all_devices_axis_name = axis_name
-            
+
             elif not axis >= 1:
-                raise ValueError(f"Invalid {all_devices_axis_name} config: {axis}")
+                raise ValueError(f"Invalid {axis_name} config: {axis}")

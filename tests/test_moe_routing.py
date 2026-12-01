@@ -2,7 +2,7 @@ from micro_jaxformer.config import ModelConfig, OptimConfig, MeshConfig, DataCon
 from micro_jaxformer.model.moe import TopKRouter, MoELayer, BlockAux, compute_load_balancing_loss, compute_router_z_loss
 from micro_jaxformer.model.mlp import DenseMLP
 from micro_jaxformer.parallelism.expert_dispatch import padded_token_choice_ffn, dropless_token_choice_ffn
-from micro_jaxformer.parallelism.sharding import ShardingRules, build_mesh, init_sharded
+from micro_jaxformer.parallelism.sharding import ShardingRules, build_mesh, init_sharded, replicated_sharding
 from micro_jaxformer.optim.factory import build_optimizer
 from micro_jaxformer.model.transformer import Transformer
 from micro_jaxformer.train_moe import train_step, generate
@@ -579,8 +579,8 @@ class TestMoE:
         )
         model, optimizer, mesh =_build_sharded_state(model_config, optim_config, mesh_config)
 
-        prompt = jnp.array([[1, 2, 3, 4]], dtype=jnp.int32)  # B = 1 (< dp*fsdp*ep = 4!)
-        # Match your exact generate() arg names in src/micro_jaxformer/train.py:
+        prompt = jnp.array([[1, 2, 3, 4]], dtype=jnp.int32)
+        prompt = jax.device_put(prompt, replicated_sharding(mesh))
         out_tokens = generate(model, prompt, max_new_tokens=3, rng=jr.key(0))
 
         assert out_tokens.shape == (1, 7)

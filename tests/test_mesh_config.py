@@ -8,9 +8,9 @@ import pytest
 import re
 
 def test_smoke():
-    # all unit tests in file assume that device count is 8
-    # pass in JAX_PLATFORMS=cpu XLA_FLAGS="--xla_force_host_platform_device_count=8"
-    assert jax.device_count() == 8
+    # all unit tests in file assume that device count is 16
+    # pass in JAX_PLATFORMS=cpu XLA_FLAGS="--xla_force_host_platform_device_count=16"
+    assert jax.device_count() == 16
 
 class TestMeshConfig:
 
@@ -32,15 +32,15 @@ class TestMeshConfig:
         (2, 3, -1, "tp", 6)
     ])
     def test_build_mesh_all_devices_divisibility_error(self, dp, fsdp, tp, all_device_axis_name, num_remaining_devices):
-        expected = f"8 needs to be divisible by {num_remaining_devices} if {all_device_axis_name} is set to -1"
+        expected = f"16 needs to be divisible by {num_remaining_devices} if {all_device_axis_name} is set to -1"
         with pytest.raises(ValueError, match=re.escape(expected)):
             cfg = MeshConfig(dp=dp, fsdp=fsdp, tp=tp)
             _ = build_mesh(cfg)
 
     @pytest.mark.parametrize("dp, fsdp, tp, expected_shape", [
-        (2, -1, 1, {'dp': 2, 'fsdp': 4, 'tp': 1}),
-        (2, -1, 2, {'dp': 2, 'fsdp': 2, 'tp': 2}),
-        (4, -1, 2, {'dp': 4, 'fsdp': 1, 'tp': 2}),
+        (2, -1, 1, {'dp': 2, 'fsdp': 8, 'tp': 1, 'ep': 1}),
+        (2, -1, 2, {'dp': 2, 'fsdp': 4, 'tp': 2, 'ep': 1}),
+        (4, -1, 2, {'dp': 4, 'fsdp': 2, 'tp': 2, 'ep': 1}),
     ])
     def test_build_mesh_all_devices(self, dp, fsdp, tp, expected_shape):
         cfg = MeshConfig(dp=dp, fsdp=fsdp, tp=tp)
@@ -52,4 +52,20 @@ class TestMeshConfig:
         cfg = MeshConfig(dp=2, fsdp=3)
         mesh = build_mesh(cfg)
 
-        assert mesh.shape == {'dp': 2, 'fsdp': 3, 'tp': 1}
+        assert mesh.shape == {'dp': 2, 'fsdp': 3, 'tp': 1, 'ep': 1}
+
+    def test_build_mesh_dp_greater_than_devices(self):
+        cfg = MeshConfig(dp=20)
+
+        expected = f"Config devices: 20 can't be greater than the number of devices: 16"
+        with pytest.raises(ValueError, match=re.escape(expected)):
+            _ = build_mesh(cfg)
+
+    @pytest.mark.parametrize("dp", [
+        (0),
+        (-2),
+    ])
+    def test_mesh_config_invalid_dp(self, dp):
+        expected = f"Invalid dp config: {dp}"
+        with pytest.raises(ValueError, match=re.escape(expected)):
+            _ = MeshConfig(dp=dp)

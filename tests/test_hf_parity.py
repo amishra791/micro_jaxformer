@@ -33,7 +33,7 @@ class TestQwen3Dense:
         with torch.no_grad():
             hf_logits = hf_model(torch.from_numpy(tokens_np)).logits.numpy()
     
-        jax_model = load_from_hf_state_dict(hf_config, hf_model.state_dict(), dtype=jnp.float32, param_dtype=jnp.float32)
+        jax_model, _ = load_from_hf_state_dict(hf_config, hf_model.state_dict(), dtype=jnp.float32, param_dtype=jnp.float32)
     
         with jax.default_matmul_precision("highest"):
             jax_logits = np.asarray(jax_model(jnp.asarray(tokens_np, dtype=jnp.int32)))
@@ -56,13 +56,6 @@ class TestQwen3Dense:
         hf_config._attn_implementation = "eager"
         hf_model = Qwen3ForCausalLM(hf_config).to(torch.float32).eval()
     
-        rng = np.random.default_rng()
-        tokens_np = rng.integers(0, hf_config.vocab_size, size=(2, 16), dtype=np.int64)
-    
-        with torch.no_grad():
-            hf_logits = hf_model(torch.from_numpy(tokens_np)).logits.numpy()
-    
-        # jax_model = load_from_hf_state_dict(hf_config, hf_model.state_dict(), dtype=jnp.float32, param_dtype=jnp.float32)
         mesh_config = MeshConfig(dp=1, fsdp=2, tp=2, ep=1, fold_ep_into_data=True)
         mesh = build_mesh(mesh_config)
     

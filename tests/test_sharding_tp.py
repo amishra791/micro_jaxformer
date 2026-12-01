@@ -42,9 +42,9 @@ def _build_sharded_state(
     return sharded_model, sharded_optimizer, mesh
 
 def test_smoke():
-    # all unit tests in file assume that device count is 8
-    # pass in JAX_PLATFORMS=cpu XLA_FLAGS="--xla_force_host_platform_device_count=8"
-    assert jax.device_count() == 8
+    # all unit tests in file assume that device count is 16
+    # pass in JAX_PLATFORMS=cpu XLA_FLAGS="--xla_force_host_platform_device_count=16"
+    assert jax.device_count() == 16
 
 
 class TestTPModelInit:
@@ -108,30 +108,7 @@ class TestTPModelInit:
         assert sharded_model.blk_layers[0].mlp.down.kernel[...].sharding.is_equivalent_to(NamedSharding(mesh, P("tp", "fsdp")), ndim=2)
         if not tie_word_embeddings:
             assert sharded_model.lm_head.kernel[...].sharding.is_equivalent_to(NamedSharding(mesh, P("fsdp", "tp")), ndim=2)
-        
-        # assert len(jt.leaves(sharded_model)) > 0 and len(jt.leaves(sharded_optimizer)) > 0
-        # for model_leaf, optimizer_leaf in zip(
-        #     jt.leaves(sharded_model),
-        #     jt.leaves(sharded_optimizer),
-        #     strict=True
-        # ):
-        #     assert model_leaf.sharding.is_equivalent_to(optimizer_leaf.sharding, ndim=model_leaf.ndim)
 
-        # assert len(jt.leaves(sharded_model)) > 0
-        # for leaf in jt.leaves(sharded_model):
-        #     if leaf.ndim == 1:
-        #         assert leaf.sharding.is_equivalent_to(NamedSharding(mesh, P()), ndim=leaf.ndim)
-        #         assert leaf.addressable_data(0).shape == leaf.shape
-        #     elif leaf.ndim == 2:
-        #         assert leaf.addressable_data(0).size == leaf.size / 4
-
-        # assert len(jt.leaves(sharded_optimizer)) > 0
-        # for leaf in jt.leaves(sharded_optimizer):
-        #     if leaf.ndim <= 1:
-        #         assert leaf.sharding.is_equivalent_to(NamedSharding(mesh, P()), ndim=leaf.ndim)
-        #         assert leaf.addressable_data(0).shape == leaf.shape
-        #     elif leaf.ndim == 2:
-        #         assert leaf.addressable_data(0).size == leaf.size / 4
 
 
 class TestTPParity:
