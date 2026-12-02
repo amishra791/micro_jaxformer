@@ -3,7 +3,8 @@ from micro_jaxformer.parallelism.sharding import build_mesh, shard_batch, batch_
 from micro_jaxformer.data.loader import Batch
 from micro_jaxformer.optim.factory import build_optimizer
 from micro_jaxformer.model.transformer import Transformer
-from micro_jaxformer.train import loss_fn, train_step
+from micro_jaxformer.train.utils import train_step
+from micro_jaxformer.eval.intrinsic import loss_fn
 
 import jax
 import jax.numpy as jnp
@@ -189,8 +190,8 @@ def test_single_multiple_device_parity():
 
     batch = Batch(tokens=jnp.ones((16, 32), dtype=jnp.int32), targets=jnp.ones((16, 32), dtype=jnp.int32))
 
-    single_device_loss, single_device_grads = nnx.jit(nnx.value_and_grad(loss_fn))(single_device_model, batch)
-    multiple_device_loss, multiple_device_grads = nnx.jit(nnx.value_and_grad(loss_fn))(multiple_device_model, batch)
+    _, single_device_grads = nnx.jit(nnx.value_and_grad(loss_fn, has_aux=True))(single_device_model, batch)
+    _, multiple_device_grads = nnx.jit(nnx.value_and_grad(loss_fn, has_aux=True))(multiple_device_model, batch)
 
     # check grads
     for (path, single_leaf), (_, multiple_leaf) in zip(

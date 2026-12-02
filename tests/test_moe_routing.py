@@ -2,11 +2,10 @@ from micro_jaxformer.config import ModelConfig, OptimConfig, MeshConfig, DataCon
 from micro_jaxformer.model.moe import TopKRouter, MoELayer, BlockAux, compute_load_balancing_loss, compute_router_z_loss
 from micro_jaxformer.model.mlp import DenseMLP
 from micro_jaxformer.parallelism.expert_dispatch import padded_token_choice_ffn, dropless_token_choice_ffn
-from micro_jaxformer.parallelism.sharding import ShardingRules, build_mesh, init_sharded, replicated_sharding
-from micro_jaxformer.optim.factory import build_optimizer
+from micro_jaxformer.parallelism.sharding import ShardingRules, build_mesh, replicated_sharding
 from micro_jaxformer.model.transformer import Transformer
-from micro_jaxformer.train_moe import train_step, generate
-from micro_jaxformer.eval.intrinsic import loss_fn_with_aux
+from micro_jaxformer.train.utils import generate
+from micro_jaxformer.eval.intrinsic import loss_fn
 from micro_jaxformer.data.loader import Batch
 from micro_jaxformer.eval.intrinsic import compute_moe_telemetry
 from test_utils import build_sharded_state
@@ -424,8 +423,8 @@ class TestMoE:
         nnx.update(model_1, pure_weights)
 
         batch = Batch(tokens=jnp.ones((16, 32), dtype=jnp.int32), targets=jnp.ones((16, 32), dtype=jnp.int32))
-        (total_loss_1, (ce_loss_1, aux_1)), grads_1 = nnx.jit(nnx.value_and_grad(loss_fn_with_aux, has_aux=True))(model_1, batch)
-        (total_loss_tp, (ce_loss_tp, aux_tp)), grads_tp = nnx.jit(nnx.value_and_grad(loss_fn_with_aux, has_aux=True))(model_tp, batch)
+        (total_loss_1, (ce_loss_1, aux_1)), grads_1 = nnx.jit(nnx.value_and_grad(loss_fn, has_aux=True))(model_1, batch)
+        (total_loss_tp, (ce_loss_tp, aux_tp)), grads_tp = nnx.jit(nnx.value_and_grad(loss_fn, has_aux=True))(model_tp, batch)
 
         np.testing.assert_allclose(
             total_loss_1, total_loss_tp, 
@@ -499,8 +498,8 @@ class TestMoE:
         nnx.update(model_1, pure_weights)
 
         batch = Batch(tokens=jnp.ones((16, 32), dtype=jnp.int32), targets=jnp.ones((16, 32), dtype=jnp.int32))
-        (total_loss_1, (ce_loss_1, aux_1)), grads_1 = nnx.jit(nnx.value_and_grad(loss_fn_with_aux, has_aux=True))(model_1, batch)
-        (total_loss_tp, (ce_loss_tp, aux_tp)), grads_tp = nnx.jit(nnx.value_and_grad(loss_fn_with_aux, has_aux=True))(model_tp, batch)
+        (total_loss_1, (ce_loss_1, aux_1)), grads_1 = nnx.jit(nnx.value_and_grad(loss_fn, has_aux=True))(model_1, batch)
+        (total_loss_tp, (ce_loss_tp, aux_tp)), grads_tp = nnx.jit(nnx.value_and_grad(loss_fn, has_aux=True))(model_tp, batch)
 
         assert jnp.allclose(aux_1.dropped_frac, 0.0)
 

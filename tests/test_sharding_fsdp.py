@@ -1,14 +1,13 @@
 from micro_jaxformer.config import MeshConfig, ModelConfig, OptimConfig, DataConfig
 from micro_jaxformer.parallelism.sharding import build_mesh, ShardingRules, init_sharded, measure_state_memory
-from micro_jaxformer.model.transformer import Transformer
-from micro_jaxformer.optim.factory import build_optimizer
-from micro_jaxformer.train import loss_fn, train_step
+from micro_jaxformer.eval.intrinsic import loss_fn
+from micro_jaxformer.train.utils import train_step
 from micro_jaxformer.data.loader import Batch
 from test_utils import build_sharded_state
 
 import jax
 import jax.numpy as jnp
-from jax.sharding import Mesh, PartitionSpec as P, NamedSharding, AxisType
+from jax.sharding import Mesh, PartitionSpec as P, NamedSharding
 import jax.tree as jt
 
 from flax import nnx
@@ -187,8 +186,8 @@ class TestFSDPParity:
         nnx.update(model_fsdp, jt.unflatten(model_fsdp_named_shardings_treedef, sharded_leaves))
 
         batch = Batch(tokens=jnp.ones((16, 32), dtype=jnp.int32), targets=jnp.ones((16, 32), dtype=jnp.int32))
-        loss_1, grads_1 = nnx.jit(nnx.value_and_grad(loss_fn))(model_1, batch)
-        loss_fsdp, grads_fsdp = nnx.jit(nnx.value_and_grad(loss_fn))(model_fsdp, batch)
+        (loss_1, _), grads_1 = nnx.jit(nnx.value_and_grad(loss_fn, has_aux=True))(model_1, batch)
+        (loss_fsdp, _), grads_fsdp = nnx.jit(nnx.value_and_grad(loss_fn, has_aux=True))(model_fsdp, batch)
 
         # check grads
         assert len(jt.leaves_with_path(grads_1)) > 0

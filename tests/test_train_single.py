@@ -1,7 +1,8 @@
 from micro_jaxformer.config import ModelConfig, OptimConfig
 from micro_jaxformer.model.transformer import Transformer
 from micro_jaxformer.optim.factory import build_optimizer, build_lr_schedule
-from micro_jaxformer.train import Batch, cross_entropy_loss, generate
+from micro_jaxformer.eval.intrinsic import cross_entropy_loss
+from micro_jaxformer.train.utils import generate
 
 from flax import nnx
 

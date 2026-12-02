@@ -1,8 +1,7 @@
 from micro_jaxformer.config import MeshConfig, ModelConfig, OptimConfig, DataConfig
 from micro_jaxformer.parallelism.sharding import build_mesh, ShardingRules, init_sharded
-from micro_jaxformer.model.transformer import Transformer
-from micro_jaxformer.optim.factory import build_optimizer
-from micro_jaxformer.train import loss_fn, train_step
+from micro_jaxformer.eval.intrinsic import loss_fn
+from micro_jaxformer.train.utils import train_step
 from micro_jaxformer.data.loader import Batch
 from test_utils import build_sharded_state
 
@@ -136,8 +135,8 @@ class TestTPParity:
         nnx.update(model_tp, jt.unflatten(model_tp_named_shardings_treedef, sharded_leaves))
 
         batch = Batch(tokens=jnp.ones((16, 32), dtype=jnp.int32), targets=jnp.ones((16, 32), dtype=jnp.int32))
-        loss_1, grads_1 = nnx.jit(nnx.value_and_grad(loss_fn))(model_1, batch)
-        loss_fsdp, grads_fsdp = nnx.jit(nnx.value_and_grad(loss_fn))(model_tp, batch)
+        _, grads_1 = nnx.jit(nnx.value_and_grad(loss_fn, has_aux=True))(model_1, batch)
+        _, grads_fsdp = nnx.jit(nnx.value_and_grad(loss_fn, has_aux=True))(model_tp, batch)
 
         # check grads
         assert len(jt.leaves_with_path(grads_1)) > 0
