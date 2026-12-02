@@ -117,21 +117,46 @@ def get_rms_norm_count(dim: int):
         return dim
 
 def get_attention_count(cfg):
-    norm_count = 2 * get_rms_norm_count(cfg.head_dim) if cfg.qk_norm else 0
-    linear_count = 2 * cfg.d_model * cfg.n_heads * cfg.head_dim + 2 * cfg.d_model * cfg.n_kv_heads * cfg.head_dim
+    q_dim = cfg.n_heads * cfg.head_dim
+    kv_dim = cfg.n_kv_heads * cfg.head_dim
+    if cfg.qk_norm:
+        if cfg.qk_norm_style == "full":
+            norm_count = q_dim + kv_dim
+        elif cfg.qk_norm_style == "per_head":
+            norm_count = 2 * cfg.head_dim
+        else:
+            raise ValueError(f"Unsupported norm style: {cfg.qk_norm_style}")
+    else:
+        norm_count = 0
+    linear_count = 2 * cfg.d_model * q_dim + 2 * cfg.d_model * kv_dim
     return norm_count + linear_count
 
-def get_mlp_count(cfg):
+def get_mlp_count(cfg, *, intermediate_dim: int | None = None):
+    d_ff = intermediate_dim if intermediate_dim is not None else cfg.d_ff
+
     if cfg.mlp_activation == 'swiglu':
-        linear_up_multiplier = 2
+        linear_multiplier = 3
     elif cfg.mlp_activation == 'relu2':
-        linear_up_multiplier = 1
+        linear_multiplier = 2
     else:
         raise ValueError(f"unsupported mlp activation: {cfg.mlp_activation}")
 
-    return (linear_up_multiplier + 1) * (cfg.d_model * cfg.d_ff)
+    return linear_multiplier * (cfg.d_model * d_ff)
 
-def get_block_count(cfg):
+def get_moe_count(cfg, *, active_only: bool = False):
+    assert cfg.n_experts > 0 
+    assert cfg.d_expert is not None
+
+    router_count = cfg.d_model * cfg.n_experts
+    n_routed = cfg.top_k if active_only else cfg.n_experts
+    expert_count = get_mlp_count(cfg, intermediate_dim=cfg.d_expert)
+    routed_count = n_routed * expert_count
+    shared_count = get_mlp_count(cfg, intermediate_dim=cfg.n_shared_experts * cfg.d_expert)
+
+    return router_count + routed_count + shared_count
+
+
+def get_block_count(cfg, *, use_moe: bool = False, active_only: bool = False):
     if cfg.norm_style == 'pre':
         norm_multiplier = 2
     elif cfg.norm_style == 'peri':
@@ -141,14 +166,31 @@ def get_block_count(cfg):
 
     norm_count = norm_multiplier * get_rms_norm_count(cfg.d_model)
     attn_count = get_attention_count(cfg)
-    mlp_count = get_mlp_count(cfg)
+    mlp_count = get_moe_count(cfg, active_only=active_only) if use_moe else get_mlp_count(cfg)
 
     return norm_count + attn_count + mlp_count
 
-def get_param_count(cfg: ModelConfig, include_embeddings: bool = True) -> int:
-    tok_embedding_count = cfg.vocab_size * cfg.d_model if include_embeddings else 0
-    block_count = get_block_count(cfg)
-    lm_head_norm_count = get_rms_norm_count(cfg.d_model)
-    lm_head_count = 0 if cfg.tie_word_embeddings else cfg.d_model * cfg.vocab_size
+def get_param_count(cfg: ModelConfig, *, include_embeddings: bool = True, active_only: bool = False) -> int:
 
-    return tok_embedding_count + cfg.n_layers * block_count + lm_head_norm_count + lm_head_count
+    if cfg.n_experts > 0:
+        n_dense = cfg.n_dense_prefix_layers
+        n_moe = cfg.n_layers - n_dense
+    else:
+        n_dense = cfg.n_layers
+        n_moe = 0
+    
+    tok_embedding_count = cfg.vocab_size * cfg.d_model if include_embeddings else 0
+
+    block_count = 0
+    if n_dense > 0:
+        block_count += n_dense * get_block_count(cfg, use_moe=False, active_only=active_only)
+    if n_moe > 0:
+        block_count += n_moe * get_block_count(cfg, use_moe=True, active_only=active_only)
+    
+    lm_head_norm_count = get_rms_norm_count(cfg.d_model)
+    if include_embeddings and not cfg.tie_word_embeddings:
+        lm_head_count = cfg.d_model * cfg.vocab_size
+    else:
+        lm_head_count = 0
+
+    return tok_embedding_count + block_count + lm_head_norm_count + lm_head_count
