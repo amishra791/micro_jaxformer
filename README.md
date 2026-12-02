@@ -19,7 +19,10 @@ Evaluating Qwen3 0.6B Base on HellaSwag and ArcEasy:
 |---|---|---:|---:|
 | Qwen3-0.6B-Base | ARC-Easy | 65.4% | 58.0% |
 | Qwen3-0.6B-Base | HellaSwag | 41.0% | 53.7% |
+| OLMoE-1B-7B-0125* | ARC-Easy | 78.0% | 76.0% |
+| OLMoE-1B-7B-0125* | HellaSwag | 52.0% | 70.0% |
 
+*Evaluations were done on 50 samples for each benchmark.
 
 ### Installation
 Install dependencies: `pip install -e ".[dev,hf,eval,data]"`

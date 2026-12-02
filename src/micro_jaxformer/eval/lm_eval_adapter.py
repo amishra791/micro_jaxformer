@@ -10,8 +10,8 @@ from flax import nnx
 import numpy as np
 
 from lm_eval.api.model import TemplateLM
-
 from transformers import AutoTokenizer, AutoModelForCausalLM
+from tqdm.auto import tqdm
 
 
 @nnx.jit
@@ -72,7 +72,12 @@ class MicroJaxformerLM(TemplateLM):
 
         processed.sort(key=lambda item: item[4])
 
-        for i in range(0, len(processed), self.batch_size):
+        for i in tqdm(
+            range(0, len(processed), self.batch_size),
+            desc="Scoring batches",
+            unit="batch",
+            disable=kwargs.get("disable_tqdm", False),
+        ):
             chunk = processed[i : i + self.batch_size]
             s_bucket = next(b for b in self.seq_buckets if b >= chunk[-1][4])
             input_arr = np.full((self.batch_size, s_bucket), self.pad_token_id, dtype=np.int32)

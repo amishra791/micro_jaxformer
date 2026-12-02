@@ -29,7 +29,8 @@ if __name__ == '__main__':
             tokenizer,
             max_length=2048,
             batch_size=8,
-            mesh=mesh
+            mesh=mesh,
+            fold_ep_into_data=mesh_config.fold_ep_into_data,
         )
 
         results = simple_evaluate(
