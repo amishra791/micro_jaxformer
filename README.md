@@ -14,6 +14,10 @@ Evaluating Qwen3 0.6B Base on HellaSwag and ArcEasy:
 
 `python src/micro_jaxformer/examples/eval_qwen3_dense.py`
 
+Evaluating OLMoE-1B-7B on HellaSwag and ArcEasy: 
+
+`python src/micro_jaxformer/examples/olmoe_eval/eval_olmoe.py`
+
 
 | Model | Benchmark | Accuracy | Normalized Accuracy |
 |---|---|---:|---:|
