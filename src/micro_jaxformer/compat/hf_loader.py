@@ -58,7 +58,7 @@ class _SafeTensorDirSource:
         with safe_open(file, framework="np") as f:
             return f.get_tensor(key)
 
-def _load_qwen_3(cfg, *, dtype=jnp.bfloat16, param_dtype=jnp.float32) -> ModelConfig:
+def _load_qwen3_dense(cfg, *, dtype=jnp.bfloat16, param_dtype=jnp.float32) -> ModelConfig:
 
     if "rope_parameters" in cfg.keys():
         rope_theta = float(cfg["rope_parameters"]["rope_theta"])
@@ -97,7 +97,7 @@ def model_config_from_hf(hf_config, *, dtype=jnp.bfloat16, param_dtype=jnp.float
     if "model_type" not in hf_config:
         raise ValueError(f"Error loading model_type from config")
     elif hf_config["model_type"] == "qwen3":
-        return _load_qwen_3(hf_config, dtype=dtype, param_dtype=param_dtype)
+        return _load_qwen3_dense(hf_config, dtype=dtype, param_dtype=param_dtype)
     else:
         raise NotImplementedError(f"Unsupported model type: {hf_config["model_type"]}")
 
