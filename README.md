@@ -2,7 +2,7 @@
 
 A compact research-oriented transformer implementation exploring composable distributed training, explicit expert dispatch, and pretrained checkpoint interoperability on TPUs.
 
-The long-term goal of this repo is to be a pretrainig codebase for xxxM/xB parameter class of LLMs.
+The long-term goal of this repo is to be a pretraining codebase for xxxM/xB parameter class of LLMs.
 
 
 ## Loading and Evaluating Hugging Face Models
