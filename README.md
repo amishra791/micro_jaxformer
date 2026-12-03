@@ -43,11 +43,6 @@ python src/micro_jaxformer/examples/olmoe_eval/eval_olmoe.py
 | Qwen3-0.6B-Base | Dense | 53.7% | 58.0% |
 | OLMoE-1B-7B-0125 | MoE | 78.2% | 76.8% |
 
-Qwen3 results use a 50-example evaluation limit per benchmark.
-OLMoE results use the full benchmark datasets.
-
-
-
 ## Pretraining Experiments
 
 Models are trained from scratch on FineWeb-Edu using a GPT-2
