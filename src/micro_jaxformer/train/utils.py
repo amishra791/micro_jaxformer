@@ -16,6 +16,7 @@ from flax import nnx
 import tiktoken
 from pathlib import Path
 from dataclasses import asdict
+import time
 
 
 def init_model_and_optimizer(
@@ -147,7 +148,7 @@ def train(
     run_dir: Path | None = None,
 ):  
     is_moe = model_config.n_experts > 0
-    sharded_model, sharded_optimizer, mesh = init_model_and_optimizer(model_config, optim_config, mesh_config, train_config, data_config)
+    sharded_model, sharded_optimizer, mesh = init_model_and_optimizer(model_config, optim_config, mesh_config, train_config)
 
     meta = load_meta_file(data_config)
     val_meta = meta["split_stats"]["validation"]
@@ -174,6 +175,7 @@ def train(
     prompt_tokens = jax.device_put(prompt_tokens, replicated_sharding(mesh))
 
     with jax.set_mesh(mesh):
+        start_time = time.perf_counter()
         for i in range(1, train_config.max_steps + 1):
             train_batch = next(train_loader)
 
@@ -184,17 +186,17 @@ def train(
 
             if i % train_config.log_every == 0 or i == 1 or i == train_config.max_steps: 
                 if not is_moe:
-                    train_ce_loss = None
+                    train_ce_loss = train_total_loss
 
+                jax.block_until_ready(train_total_loss)
                 train_metrics = {
                     "step": i,
                     "tokens_seen": i * tokens_per_step,
+                    "elapsed_seconds": time.perf_counter() - start_time,
                     "train_total_loss": train_total_loss,
+                    "train_ce_loss": train_ce_loss,
                 }
-                if train_ce_loss is not None:
-                    train_metrics.update({
-                      "train_ce_loss": train_ce_loss,
-                    })
+                if is_moe:
                     train_moe_telemetry = compute_moe_telemetry(train_aux, model_config.n_dense_prefix_layers)
                     train_metrics.update(train_moe_telemetry._asdict())
                     train_metrics["expert_counts"] = train_aux.expert_counts[model_config.n_dense_prefix_layers:]
@@ -211,7 +213,12 @@ def train(
                 validation_loader = build_dataloader(data_config, "validation")
                 validation_loader = (shard_batch(batch, mesh, fold_ep_into_data=mesh_config.fold_ep_into_data) for batch in validation_loader)
                 val_stats = evaluate_bpb(sharded_model, validation_loader, train_config.num_eval_batches, bytes_per_token)
-                val_metrics = {"step": i}
+                jax.block_until_ready(val_stats["val_loss"])
+                val_metrics = {
+                   "step": i, 
+                   "tokens_seen": i * tokens_per_step,
+                   "elapsed_seconds": time.perf_counter() - start_time,
+                }
                 val_metrics.update(val_stats)
                 if run_dir is not None:
                     log_metrics(
@@ -221,5 +228,5 @@ def train(
                 print(val_metrics, flush=True)
                 if train_config.generate_samples:
                   generated_tokens = generate(sharded_model, prompt_tokens, max_new_tokens=10, temperature=0.0, top_k=40, rng=validation_sample_rng)
-                  decoded_tokens = enc.decode_batch(generated_tokens)
+                  decoded_tokens = enc.decode_batch(generated_tokens.tolist())
                   print(f"Generated tokens at step {i}: {decoded_tokens}")
