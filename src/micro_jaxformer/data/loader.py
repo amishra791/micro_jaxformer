@@ -51,14 +51,15 @@ def build_dataloader(cfg: DataConfig, split: str, *, vocab_size: int = 50257) ->
 
 if __name__ == '__main__':
 
-    data_dir = Path(__file__).parent / "tinystories"
+    dataset_name = "fineweb-edu"
+    data_dir = Path(__file__).parent / dataset_name
     data_config = DataConfig(
         data_dir=data_dir
     )
 
-    batch = build_dataloader(data_config, 'train')
+    dataloader = build_dataloader(data_config, 'train')
+    batch = next(dataloader)
     print(batch.tokens.shape, batch.targets.shape)
 
     enc = tiktoken.get_encoding("gpt2")
-    # print(batch.tokens.tolist())
     print(enc.decode_batch(batch.tokens.tolist()))
