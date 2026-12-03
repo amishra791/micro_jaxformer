@@ -1,10 +1,11 @@
 from micro_jaxformer.config import ModelConfig, OptimConfig, DataConfig, TrainConfig, MeshConfig
 from micro_jaxformer.parallelism.sharding import ShardingRules, build_mesh, init_sharded, shard_batch, replicated_sharding, measure_state_memory
-from micro_jaxformer.model.transformer import Transformer
+from micro_jaxformer.model.transformer import Transformer, get_param_count
 from micro_jaxformer.optim.factory import build_optimizer
 from micro_jaxformer.model.moe import update_router_biases
 from micro_jaxformer.eval.intrinsic import compute_moe_telemetry, evaluate_bpb, loss_fn
 from micro_jaxformer.data.loader import Batch, build_dataloader, load_meta_file
+from micro_jaxformer.train.logging import write_json, log_metrics
 
 import jax
 import jax.numpy as jnp
@@ -13,6 +14,8 @@ import jax.random as jr
 from flax import nnx
 
 import tiktoken
+from pathlib import Path
+from dataclasses import asdict
 
 
 def init_model_and_optimizer(
@@ -107,22 +110,61 @@ def generate(
 
   return out[:, :total_len]
 
+def _write_train_run_configs(run_dir, model_config, optim_config, data_config, train_config, mesh_config):
+    write_json(
+      run_dir / "config.json",
+      {
+          "model": asdict(model_config),
+          "optimizer": asdict(optim_config),
+          "data": asdict(data_config),
+          "training": asdict(train_config),
+          "mesh": asdict(mesh_config),
+          "params": {
+              "total": get_param_count(model_config),
+              "active": get_param_count(
+                  model_config,
+                  active_only=True,
+              ),
+              "non_embedding": get_param_count(
+                  model_config,
+                  include_embeddings=False,
+              ),
+              "active_non_embedding": get_param_count(
+                  model_config,
+                  include_embeddings=False,
+                  active_only=True,
+              ),
+          },
+      },
+  )
+
 def train(
     model_config: ModelConfig,
     optim_config: OptimConfig,
     data_config: DataConfig,
     train_config: TrainConfig,
-    mesh_config: MeshConfig | None = MeshConfig(dp=1, fsdp=2, tp=2, ep=1, fold_ep_into_data=True)
+    mesh_config: MeshConfig | None = MeshConfig(dp=1, fsdp=2, tp=2, ep=1, fold_ep_into_data=True),
+    run_dir: Path | None = None,
 ):  
     is_moe = model_config.n_experts > 0
     sharded_model, sharded_optimizer, mesh = init_model_and_optimizer(model_config, optim_config, mesh_config, train_config, data_config)
 
     meta = load_meta_file(data_config)
-    bytes_per_token = meta['total_utf8_bytes'] / meta['total_tokens']
+    val_meta = meta["split_stats"]["validation"]
+    bytes_per_token = val_meta['total_utf8_bytes'] / val_meta['total_tokens']
+
+    tokens_per_step = data_config.batch_size * data_config.seq_len
 
     memory_report = measure_state_memory(sharded_model, sharded_optimizer)
     print(memory_report)
 
+    if run_dir is not None:
+      run_dir = Path(run_dir)
+      run_dir.mkdir(parents=True, exist_ok=False)
+
+      _write_train_run_configs(run_dir, model_config, optim_config, data_config, train_config, mesh_config)
+
+    
     train_loader = build_dataloader(data_config, "train")
     train_loader = (shard_batch(batch, mesh, fold_ep_into_data=mesh_config.fold_ep_into_data) for batch in train_loader)
 
@@ -132,27 +174,52 @@ def train(
     prompt_tokens = jax.device_put(prompt_tokens, replicated_sharding(mesh))
 
     with jax.set_mesh(mesh):
-        for i in range(train_config.max_steps):
+        for i in range(1, train_config.max_steps + 1):
             train_batch = next(train_loader)
 
             if is_moe:
                 train_total_loss, train_ce_loss, train_aux = train_step(sharded_model, sharded_optimizer, train_batch)
-                train_moe_telemetry = compute_moe_telemetry(train_aux, model_config.n_dense_prefix_layers)
             else:
                train_total_loss = train_step(sharded_model, sharded_optimizer, train_batch)
 
-            if i % train_config.log_every == 0:
-                print(f"Train total loss at step {i}: {train_total_loss}")
-                if is_moe:
-                    print(f"Train CE loss at step {i}: {train_ce_loss}")
-                    if i % (train_config.log_every * 4) == 0: 
-                            print(f"Train telemetry at step {i}: {train_moe_telemetry}")
+            if i % train_config.log_every == 0 or i == 1 or i == train_config.max_steps: 
+                if not is_moe:
+                    train_ce_loss = None
 
-            if i % train_config.eval_every == 0:
+                train_metrics = {
+                    "step": i,
+                    "tokens_seen": i * tokens_per_step,
+                    "train_total_loss": train_total_loss,
+                }
+                if train_ce_loss is not None:
+                    train_metrics.update({
+                      "train_ce_loss": train_ce_loss,
+                    })
+                    train_moe_telemetry = compute_moe_telemetry(train_aux, model_config.n_dense_prefix_layers)
+                    train_metrics.update(train_moe_telemetry._asdict())
+                    train_metrics["expert_counts"] = train_aux.expert_counts[model_config.n_dense_prefix_layers:]
+
+                if run_dir is not None:
+                  log_metrics(
+                      run_dir / "train_metrics.jsonl",
+                      train_metrics,
+                  )
+                print(train_metrics, flush=True)
+                
+
+            if i % train_config.eval_every == 0 or i == 1 or i == train_config.max_steps:
                 validation_loader = build_dataloader(data_config, "validation")
                 validation_loader = (shard_batch(batch, mesh, fold_ep_into_data=mesh_config.fold_ep_into_data) for batch in validation_loader)
                 val_stats = evaluate_bpb(sharded_model, validation_loader, train_config.num_eval_batches, bytes_per_token)
-                generated_tokens = generate(sharded_model, prompt_tokens, max_new_tokens=10, temperature=0.0, top_k=40, rng=validation_sample_rng)
-                decoded_tokens = enc.decode_batch(generated_tokens)
-                print(f"Valiation stats at step {i}: {val_stats}")
-                print(f"Generated tokens at step {i}: {decoded_tokens}")
+                val_metrics = {"step": i}
+                val_metrics.update(val_stats)
+                if run_dir is not None:
+                    log_metrics(
+                        run_dir / "val_metrics.jsonl",
+                        val_metrics,
+                    )
+                print(val_metrics, flush=True)
+                if train_config.generate_samples:
+                  generated_tokens = generate(sharded_model, prompt_tokens, max_new_tokens=10, temperature=0.0, top_k=40, rng=validation_sample_rng)
+                  decoded_tokens = enc.decode_batch(generated_tokens)
+                  print(f"Generated tokens at step {i}: {decoded_tokens}")
