@@ -97,6 +97,7 @@ class TrainConfig:
     num_eval_batches: int = 20
     log_every: int = 40
     seed: int = 42
+    generate_samples: bool = False
 
 
 @dataclass(frozen=True)

@@ -13,7 +13,6 @@ import jax.random as jr
 from flax import nnx
 
 import tiktoken
-from functools import partial
 
 
 def init_model_and_optimizer(
@@ -21,16 +20,12 @@ def init_model_and_optimizer(
         optim_config: OptimConfig, 
         mesh_config: MeshConfig, 
         train_config: TrainConfig,
-        data_config: DataConfig = DataConfig(data_dir="tinystories")
     ):
     mesh = build_mesh(mesh_config)
     sharding_rules = ShardingRules(mesh=mesh, fold_ep_into_data=mesh_config.fold_ep_into_data)
 
-    enc = tiktoken.get_encoding(data_config.tokenizer_name)
-    vocab_size = enc.max_token_value + 1
-
     def _init_model_and_optimizer():
-        rngs = nnx.Rngs(0)
+        rngs = nnx.Rngs(train_config.seed)
         model = Transformer(model_config, rngs=rngs, sharding_rules=sharding_rules)
         optimizer = build_optimizer(model, optim_config, max_steps=train_config.max_steps)
 

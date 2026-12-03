@@ -69,7 +69,7 @@ class Transformer(nnx.Module):
         self.cfg = cfg
 
         self.tok_emb = nnx.Embed(
-            cfg.vocab_size, cfg.d_model, rngs=rngs,
+            cfg.vocab_size, cfg.d_model, rngs=rngs, dtype=cfg.dtype, param_dtype=cfg.param_dtype,
             embedding_init=self.sharding_rules.weight(nnx.initializers.variance_scaling(1.0, "fan_in", "normal", out_axis=0), ("vocab", "embed"))
         )
         blk_layer_list = []
@@ -81,7 +81,7 @@ class Transformer(nnx.Module):
         self.lm_head_norm = RMSNorm(cfg.d_model, cfg.rms_norm_eps)
         if not cfg.tie_word_embeddings:
             self.lm_head = nnx.Linear(
-                cfg.d_model, cfg.vocab_size, use_bias=False, rngs=rngs,
+                cfg.d_model, cfg.vocab_size, use_bias=False, rngs=rngs, dtype=cfg.dtype, param_dtype=cfg.param_dtype,
                 kernel_init=self.sharding_rules.weight(nnx.initializers.lecun_normal(), ("embed", "vocab"))
             )
 

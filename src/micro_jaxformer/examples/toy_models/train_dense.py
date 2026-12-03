@@ -33,7 +33,8 @@ if __name__ == '__main__':
     train_config = TrainConfig(
         log_every=100,
         eval_every=200,
-        max_steps=1000
+        max_steps=1000,
+        generate_samples=True
     )
 
     train(model_config, optim_config, data_config, train_config, mesh_config)
