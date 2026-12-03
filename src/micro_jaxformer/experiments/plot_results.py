@@ -1,5 +1,6 @@
 
 import argparse
+import json
 from pathlib import Path
 
 import numpy as np
@@ -11,6 +12,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 
+_DATA_DIR = Path(__file__).parent
+
+
 def load_runs(results_dir: Path) -> dict:
     runs = {}
 
@@ -20,16 +24,97 @@ def load_runs(results_dir: Path) -> dict:
 
         train_path = run_dir / "train_metrics.jsonl"
         val_path = run_dir / "val_metrics.jsonl"
+        config_path = run_dir / "config.json"
 
         if not train_path.exists() or not val_path.exists():
             continue
 
+        train_df = pd.read_json(train_path, lines=True)
+        val_df = pd.read_json(val_path, lines=True)
+
+        train_df = train_df.sort_values("step")
+        val_df = val_df.sort_values("step")
+
+        config = (
+            json.loads(config_path.read_text())
+            if config_path.exists()
+            else {}
+        )
+
+        # Rebase time to the first completed validation.
+        # This excludes initial training/eval compilation.
+        if (
+            "elapsed_seconds" in val_df
+            and not val_df.empty
+        ):
+            t0 = val_df["elapsed_seconds"].iloc[0]
+
+            val_df["post_warmup_seconds"] = (
+                val_df["elapsed_seconds"] - t0
+            )
+
+            if "elapsed_seconds" in train_df:
+                train_df["post_warmup_seconds"] = (
+                    train_df["elapsed_seconds"] - t0
+                )
+
+                train_df.loc[
+                    train_df["post_warmup_seconds"] < 0,
+                    "post_warmup_seconds",
+                ] = np.nan
+
+        # Estimate end-to-end throughput between
+        # consecutive training log entries.
+        if (
+            "post_warmup_seconds" in train_df
+            and "tokens_seen" in train_df
+        ):
+            dt = train_df["elapsed_seconds"].diff()
+            dn = train_df["tokens_seen"].diff()
+
+            valid = (
+                (dt > 0)
+                & train_df["post_warmup_seconds"].notna()
+                & train_df["post_warmup_seconds"].shift().notna()
+            )
+
+            train_df["estimated_tokens_per_sec"] = (
+                dn / dt.where(valid)
+            )
+
         runs[run_dir.name] = {
-            "train": pd.read_json(train_path, lines=True),
-            "val": pd.read_json(val_path, lines=True),
+            "train": train_df,
+            "val": val_df,
+            "config": config,
         }
 
+    # Assign colors once, not separately for each plot.
+    cmap = plt.get_cmap("tab10")
+
+    for i, run in enumerate(runs.values()):
+        run["color"] = cmap(i % 10)
+
     return runs
+
+
+def choose_time_unit(runs):
+    max_seconds = max(
+        (
+            run["val"]["elapsed_seconds"].max()
+            for run in runs.values()
+            if "elapsed_seconds" in run["val"]
+            and not run["val"].empty
+        ),
+        default=0,
+    )
+
+    if max_seconds >= 3600:
+        return 3600, "hours"
+
+    if max_seconds >= 60:
+        return 60, "minutes"
+
+    return 1, "seconds"
 
 
 def plot_metric(
@@ -66,7 +151,14 @@ def plot_metric(
         else:
             y = df[y_key].apply(reduce_fn).to_numpy()
 
-        ax.plot(x, y, label=name, linewidth=1.8)
+        ax.plot(
+            x,
+            y,
+            label=name,
+            color=run["color"],
+            linewidth=1.8,
+        )
+
         plotted = True
 
     if plotted:
@@ -83,7 +175,13 @@ def plot_metric(
     plt.close(fig)
 
 
-def plot_expert_utilization(runs, output_dir):
+def plot_expert_utilization(
+    runs,
+    output_dir,
+    last_n_logs=10,
+):
+    heatmaps = {}
+
     for name, run in runs.items():
         df = run["train"]
 
@@ -95,10 +193,8 @@ def plot_expert_utilization(runs, output_dir):
         if counts.empty:
             continue
 
-        # Average expert assignment counts over
-        # the last 10 logged training batches.
         counts = np.mean(
-            np.stack(counts.tail(10).tolist()),
+            np.stack(counts.tail(last_n_logs).tolist()),
             axis=0,
         )
 
@@ -109,24 +205,54 @@ def plot_expert_utilization(runs, output_dir):
 
         n_layers, n_experts = fractions.shape
 
-        # 1.0 indicates perfectly uniform expert load.
+        if n_layers == 0:
+            continue
+
+        # 1.0 represents perfectly uniform load.
         relative_load = fractions * n_experts
 
-        fig, ax = plt.subplots(figsize=(10, 4))
+        heatmaps[name] = relative_load
+
+    if not heatmaps:
+        return
+
+    # Use the same color scale across all runs.
+    vmax = max(
+        1.0,
+        max(float(x.max()) for x in heatmaps.values()),
+    )
+
+    for name, relative_load in heatmaps.items():
+        n_layers, n_experts = relative_load.shape
+
+        model_cfg = runs[name]["config"].get("model", {})
+        dense_prefix = model_cfg.get(
+            "n_dense_prefix_layers", 0
+        )
+
+        fig, ax = plt.subplots(
+            figsize=(max(8, n_experts * 0.4), 4)
+        )
 
         im = ax.imshow(
             relative_load,
             aspect="auto",
             vmin=0,
+            vmax=vmax,
             cmap="viridis",
         )
 
         ax.set_xlabel("Expert index")
-        ax.set_ylabel("MoE layer index")
-        ax.set_title(name)
+        ax.set_ylabel("Transformer layer index")
+        ax.set_title(
+            f"{name} — last {last_n_logs} logged batches"
+        )
 
         ax.set_xticks(np.arange(n_experts))
         ax.set_yticks(np.arange(n_layers))
+        ax.set_yticklabels(
+            np.arange(n_layers) + dense_prefix
+        )
 
         fig.colorbar(
             im,
@@ -136,7 +262,10 @@ def plot_expert_utilization(runs, output_dir):
 
         fig.tight_layout()
 
-        output_path = output_dir / f"{name}_expert_load.png"
+        output_path = (
+            output_dir / f"{name}_expert_load.png"
+        )
+
         fig.savefig(output_path, dpi=180)
 
         print(f"Saved {output_path}")
@@ -150,9 +279,13 @@ def main(results_dir: Path, output_dir: Path):
     runs = load_runs(results_dir)
 
     if not runs:
-        raise ValueError(f"No experiment logs found in {results_dir}")
+        raise ValueError(
+            f"No experiment logs found in {results_dir}"
+        )
 
     print(f"Found {len(runs)} runs: {list(runs)}")
+
+    time_scale, time_unit = choose_time_unit(runs)
 
     # split, x_key, y_key, xlabel, ylabel,
     # x_scale, filename, reduction function
@@ -176,6 +309,25 @@ def main(results_dir: Path, output_dir: Path):
             "val", "tokens_seen", "val_bpb",
             "Tokens (M)", "Validation bits per byte",
             1e6, "val_bpb", None,
+        ),
+        (
+            "val", "elapsed_seconds", "val_loss",
+            f"Elapsed time ({time_unit})",
+            "Validation CE loss",
+            time_scale, "val_loss_vs_time", None,
+        ),
+        (
+            "val", "post_warmup_seconds", "val_loss",
+            f"Post-warmup time ({time_unit})",
+            "Validation CE loss",
+            time_scale, "val_loss_vs_post_warmup_time",
+            None,
+        ),
+        (
+            "train", "tokens_seen",
+            "estimated_tokens_per_sec",
+            "Tokens (M)", "Estimated end-to-end tokens/sec",
+            1e6, "estimated_throughput", None,
         ),
         (
             "train", "tokens_seen", "load_entropy",
@@ -203,21 +355,21 @@ def main(results_dir: Path, output_dir: Path):
             1e6, "z_loss", np.mean,
         ),
 
-        # Optional metrics: skipped if not logged.
+        # Optional metrics.
         (
-            "val", "elapsed_seconds", "val_loss",
-            "Elapsed time (hours)", "Validation CE loss",
-            3600, "val_loss_vs_time", None,
-        ),
-        (
-            "train", "tokens_seen", "tokens_per_sec",
-            "Tokens (M)", "Tokens/sec",
-            1e6, "throughput", None,
+            "train", "tokens_seen", "router_bias_max_abs",
+            "Tokens (M)", "Maximum absolute router bias",
+            1e6, "router_bias", np.max,
         ),
         (
             "train", "tokens_seen", "lr",
             "Tokens (M)", "Learning rate",
             1e6, "learning_rate", None,
+        ),
+        (
+            "train", "tokens_seen", "tokens_per_sec",
+            "Tokens (M)", "Measured training tokens/sec",
+            1e6, "training_throughput", None,
         ),
     ]
 
@@ -242,20 +394,18 @@ def main(results_dir: Path, output_dir: Path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
 
-    _DATA_DIR = Path(__file__).parent
-
     parser.add_argument(
         "--results-dir",
         type=Path,
-        default=_DATA_DIR / Path("results/smoke"),
+        default="results/smoke",
     )
 
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=_DATA_DIR / Path("plots/smoke"),
+        default="plots/smoke",
     )
 
     args = parser.parse_args()
 
-    main(args.results_dir, args.output_dir)
+    main(_DATA_DIR /args.results_dir, _DATA_DIR / args.output_dir)

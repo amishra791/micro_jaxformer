@@ -1,0 +1,73 @@
+{
+    "model": {
+        "d_model": 512,
+        "n_heads": 8,
+        "n_kv_heads": 4,
+        "head_dim": 64,
+        "d_ff": 1536,
+        "mlp_activation": "swiglu",
+        "qk_norm": true,
+        "qk_norm_style": "per_head",
+        "rms_norm_eps": 1e-06,
+        "vocab_size": 50304,
+        "n_layers": 8,
+        "norm_style": "pre",
+        "rope_theta": 100000.0,
+        "tie_word_embeddings": true,
+        "dtype": "bfloat16",
+        "param_dtype": "float32",
+        "n_experts": 16,
+        "top_k": 2,
+        "d_expert": 768,
+        "n_shared_experts": 0,
+        "n_dense_prefix_layers": 1,
+        "gate_score_fn": "softmax",
+        "norm_topk_prob": true,
+        "capacity_factor": 1.25,
+        "balance_mode": "aux_loss",
+        "aux_loss_coeff": 0.01,
+        "z_loss_coeff": 0.0,
+        "bias_update_rate": 0.001,
+        "dispatch_mode": "dropless"
+    },
+    "optimizer": {
+        "lr": 0.001,
+        "weight_decay": 0.1,
+        "beta1": 0.9,
+        "beta2": 0.95,
+        "eps": 1e-08,
+        "schedule": "wsd",
+        "warmup_steps": 122,
+        "decay_steps": 610,
+        "min_lr": 0.0001,
+        "grad_clip_norm": 1.0
+    },
+    "data": {
+        "data_dir": "fineweb-edu",
+        "tokenizer_name": "gpt2",
+        "seq_len": 1024,
+        "batch_size": 16,
+        "seed": 42
+    },
+    "training": {
+        "max_steps": 6103,
+        "eval_every": 100,
+        "num_eval_batches": 16,
+        "log_every": 20,
+        "seed": 42,
+        "generate_samples": false
+    },
+    "mesh": {
+        "dp": 1,
+        "fsdp": 2,
+        "tp": 2,
+        "ep": 1,
+        "fold_ep_into_data": true
+    },
+    "params": {
+        "total": 166594048,
+        "active": 50988544,
+        "non_embedding": 140838400,
+        "active_non_embedding": 25232896
+    }
+}
