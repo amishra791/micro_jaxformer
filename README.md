@@ -4,30 +4,48 @@ A compact research-oriented transformer implementation exploring composable dist
 
 The long-term goal of this repo is to be a pretrainig codebase for xxxM/xB parameter class of LLMs.
 
-## Loading and Evaluating HuggingFace Models
 
-We provide scripts to load models from HuggingFace. We use the `lm-eval` library to evaluate them.
+## Loading and Evaluating Hugging Face Models
 
-* Loading Qwen3 1.7B Base sharded across a v4-8 device: 
+Micro-Jaxformer supports loading pretrained Hugging Face checkpoints
+into its native JAX/Flax implementation, with configurable model sharding
+and downstream evaluation through the
+[lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness).
 
-`python src/micro_jaxformer/examples/load_qwen3_dense.py`
+### Loading Pretrained Models
 
-* Evaluating Qwen3 0.6B Base on HellaSwag and ArcEasy: 
+Load Qwen3-1.7B-Base with sharded weights on a TPU v4-8:
 
-`python src/micro_jaxformer/examples/eval_qwen3_dense.py`
+```bash
+python src/micro_jaxformer/examples/load_qwen3_dense.py
+```
 
-* Evaluating OLMoE-1B-7B on HellaSwag and ArcEasy: 
+### Downstream Evaluation
 
-`python src/micro_jaxformer/examples/olmoe_eval/eval_olmoe.py`
+Evaluate pretrained dense and MoE models on HellaSwag and ARC-Easy.
 
-**Evaluation Results**
+**Qwen3-0.6B-Base**
 
-| Model | Benchmark | Accuracy | Normalized Accuracy |
-|---|---|---:|---:|
-| Qwen3-0.6B-Base | ARC-Easy | 65.4% | 58.0% |
-| Qwen3-0.6B-Base | HellaSwag | 41.0% | 53.7% |
-| OLMoE-1B-7B-0125 | ARC-Easy | 76.9% | 76.8% |
-| OLMoE-1B-7B-0125 | HellaSwag | 58.5% | 78.2% |
+```bash
+python src/micro_jaxformer/examples/eval_qwen3_dense.py
+```
+
+**OLMoE-1B-7B**
+
+```bash
+python src/micro_jaxformer/examples/olmoe_eval/eval_olmoe.py
+```
+
+### Evaluation Results
+
+| Model | Architecture | HellaSwag (acc_norm) | ARC-Easy (acc_norm) |
+|:---|:---|---:|---:|
+| Qwen3-0.6B-Base | Dense | 53.7% | 58.0% |
+| OLMoE-1B-7B-0125 | MoE | 78.2% | 76.8% |
+
+Qwen3 results use a 50-example evaluation limit per benchmark.
+OLMoE results use the full benchmark datasets.
+
 
 
 ## Pretraining Experiments
@@ -125,15 +143,12 @@ violation by **77.6%** while achieving comparable validation loss.
   <img src="src/micro_jaxformer/experiments/plots/architecture_comparison_100m/moe_16e_aux_free_expert_load.png" width="49%" alt="Auxiliary-loss-free expert utilization">
 </p>
 
-*Results are from single-seed experiments. Throughput is estimated
-from steady-state training log intervals excluding validation.*
-
 All experiment configurations, launch scripts, raw metrics, and
 visualizations are available in the
 [experiments directory](src/micro_jaxformer/experiments).
 
 
-### Installation
+## Installation
 Install dependencies: `pip install -e ".[dev,hf,eval,data]"`
 
 ## Development Notes
