@@ -38,6 +38,24 @@ DENSE_SMALL = ModelConfig(
     param_dtype=jnp.float32,
 )
 
+DENSE_XSMALL = replace(
+    DENSE_SMALL,
+    d_model=128,
+    d_ff=384,
+    n_heads=2,
+    n_kv_heads=1,
+    n_layers=4,
+)
+
+DENSE_SMALL_MEDIUM = replace(
+    DENSE_SMALL,
+    d_model=384,
+    d_ff=1152,
+    n_heads=6,
+    n_kv_heads=3,
+    n_layers=8,
+)
+
 DENSE_MEDIUM = replace(
     DENSE_SMALL,
     d_model=512,
@@ -104,7 +122,9 @@ MOE_16E_AUX_FREE = replace(
 
 
 MODEL_CONFIGS = {
+    "dense_xsmall": DENSE_XSMALL,
     "dense_small": DENSE_SMALL,
+    "dense_small_medium": DENSE_SMALL_MEDIUM,
     "dense_medium": DENSE_MEDIUM,
     "dense_large": DENSE_LARGE,
 
