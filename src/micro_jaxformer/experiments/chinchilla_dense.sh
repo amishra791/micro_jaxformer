@@ -31,7 +31,6 @@ for tokens in "${TOKEN_BUDGETS[@]}"; do
             --model "$model" \
             --train-tokens "$tokens" \
             --data-dir tinystories \
-            --sampling single_epoch \
             --batch-size 16 \
             --seq-len 1024 \
             --dp -1 \
