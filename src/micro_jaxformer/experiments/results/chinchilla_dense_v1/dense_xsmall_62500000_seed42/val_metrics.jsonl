@@ -1,0 +1,5 @@
+{"step": 1, "tokens_seen": 16384, "elapsed_seconds": 10.892519840970635, "val_loss": 11.377690315246582, "val_bpb": 3.5676627159118652}
+{"step": 1000, "tokens_seen": 16384000, "elapsed_seconds": 23.23447355814278, "val_loss": 5.913995742797852, "val_bpb": 1.8544310331344604}
+{"step": 2000, "tokens_seen": 32768000, "elapsed_seconds": 35.612149502150714, "val_loss": 5.489837646484375, "val_bpb": 1.7214292287826538}
+{"step": 3000, "tokens_seen": 49152000, "elapsed_seconds": 47.88463674392551, "val_loss": 5.176388740539551, "val_bpb": 1.623142123222351}
+{"step": 3814, "tokens_seen": 62488576, "elapsed_seconds": 58.017759879119694, "val_loss": 4.983191967010498, "val_bpb": 1.562562108039856}

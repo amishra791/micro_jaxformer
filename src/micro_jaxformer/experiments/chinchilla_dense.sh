@@ -30,7 +30,7 @@ for tokens in "${TOKEN_BUDGETS[@]}"; do
         python -m micro_jaxformer.experiments.run \
             --model "$model" \
             --train-tokens "$tokens" \
-            --data-dir tinystories \
+            --data-dir fineweb-edu \
             --batch-size 16 \
             --seq-len 1024 \
             --dp -1 \
