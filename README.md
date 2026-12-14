@@ -169,8 +169,7 @@ using multiple initializations.
 **Fitted Scaling Law**
 
 $$
-\hat{L}(N,D) = 3.1097 + \frac{3.2366}{N^{0.5392}}
-+ \frac{8.6794}{D^{0.5890}}
+\hat{L}(N,D) = 3.1097 + \frac{3.2366}{N^{0.5392}} + \frac{8.6794}{D^{0.5890}}
 $$
 
 <p align="center">
