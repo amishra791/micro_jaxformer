@@ -138,6 +138,64 @@ violation by **77.6%** while achieving comparable validation loss.
   <img src="src/micro_jaxformer/experiments/plots/architecture_comparison_100m/moe_16e_aux_free_expert_load.png" width="49%" alt="Auxiliary-loss-free expert utilization">
 </p>
 
+
+### Fitting Chinchilla Scaling Laws
+
+We investigate the relationship between model size, training
+tokens, and final validation loss using a 5 × 5 grid of dense
+transformers trained from scratch on FineWeb-Edu.
+
+| Configuration | Values |
+|---|---|
+| Total parameters | 7.23M, 17.60M, 33.48M, 50.93M, 123.59M |
+| Training tokens | 62.5M, 125M, 250M, 500M, 1B |
+| Training runs | 25 |
+
+Following Approach 3 of [Hoffmann et al. (2022)](https://arxiv.org/abs/2203.15556),
+we fit a parametric scaling law to the final validation
+cross-entropy of each training run:
+
+$$
+\hat{L}(N,D) = E + \frac{A}{N^\alpha} + \frac{B}{D^\beta}
+$$
+
+where $N$ denotes total model parameters and $D$ denotes training
+tokens, both expressed in millions.
+
+The five parameters are estimated by minimizing the Huber loss
+between log-transformed predicted and observed validation losses,
+using multiple initializations.
+
+**Fitted Scaling Law**
+
+$$
+\hat{L}(N,D) = 3.1097 + \frac{3.2366}{N^{0.5392}}
++ \frac{8.6794}{D^{0.5890}}
+$$
+
+<p align="center">
+  <img src="src/micro_jaxformer/experiments/plots/chinchilla_dense_v1/fit_vs_observed.png" width="100%" alt="Fitted Chinchilla scaling law and validation loss residuals">
+</p>
+
+The left panel compares empirical validation losses (points)
+against the fitted scaling law (curves). The right panel shows
+the residuals, computed as observed minus predicted loss.
+
+| Fit Metric | Value |
+|---|---:|
+| Mean Absolute Error | 0.0150 |
+| Root Mean Squared Error | 0.0216 |
+| Maximum Absolute Error | 0.0627 |
+
+The fitted scaling law captures the overall relationship between
+model size, training tokens, and validation loss. However, the
+residuals exhibit a systematic pattern at larger token budgets.
+The fit underestimates validation loss for smaller models and
+overestimates it for larger models at 1B tokens. This suggests that the additive functional form may not fully
+capture the interaction between model capacity and training
+duration at these scales. All reported fit metrics are in-sample,
+with one training seed per configuration.
+
 All experiment configurations, launch scripts, raw metrics, and
 visualizations are available in the
 [experiments directory](src/micro_jaxformer/experiments).
